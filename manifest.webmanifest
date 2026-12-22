@@ -1,0 +1,30 @@
+{
+ "name": "B2 Practice Test 3 · LVLH",
+ "short_name": "B2 Practice 3",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#F6F1FA",
+ "theme_color": "#613087",
+ "lang": "en",
+ "description": "B2 Practice Test 3, Health, Environment & Technology, VSTEP B2 format (mobile app).",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
