@@ -1059,6 +1059,7 @@ async function liveCheckGate() {
   LIVE.waiting = false;
   if (!r.shared) { liveSend(true); return _liveRenderIntro(); }
   const openAt = new Date(r.openAt).getTime() - LIVE.off + GD_LEAD, total = skillMinutes('listening') * 60;
+  if (Date.now() - openAt >= total * 1000) return _liveRenderIntro();   // the classroom session is over: listen on this device
   S.liveL = { shared: true, openAt }; S.phase = 'run'; S.secStart = openAt; S.secDur = total; S.pi = 0; S.lastTick = Date.now(); save();
   keepAwake(); renderRun(); liveSend(true);
   if (Date.now() - openAt >= total * 1000) finishSection(true);
@@ -1162,7 +1163,8 @@ const gdVid = () => { let v = store.get('gd-vid', ''); if (!v) { v = 'v' + rnd(1
 async function gdPost(o, blob) {
   const f = new FormData(), b = Object.assign({ test: CONFIG.TEST_ID, vid: gdVid(), clientId: S.clientId || '', name: S.name || '', sid: S.sid || '' }, o);
   Object.keys(b).forEach(k => f.append(k, b[k])); if (blob) f.append('file', blob, 'f');
-  const r = await fetch(GD.url, { method: 'POST', body: f }); return r.json();
+  const ac = window.AbortController ? new AbortController() : null, t = ac && setTimeout(() => ac.abort(), blob ? 45000 : 20000);   // a stalled phone connection gives up and tries again
+  try { const r = await fetch(GD.url, { method: 'POST', body: f, signal: ac ? ac.signal : undefined }); return await r.json(); } finally { if (t) clearTimeout(t); }
 }
 let gdPumping = false;
 async function gdPump() {
@@ -1203,7 +1205,11 @@ async function gdShot(v) {
   const d = x.getImageData(0, 0, c.width, c.height).data; let s = 0, q = 0, n = 0; for (let i = 0; i < d.length; i += 64) { const l = .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2]; s += l; q += l * l; n++; }
   const m = s / n, sd = Math.sqrt(Math.max(0, q / n - m * m)); if (m < 35) throw new Error('dark'); if (sd < 10) throw new Error('blank');
   if ('FaceDetector' in window) { let f = null; try { f = await new FaceDetector({ fastMode: true }).detect(c); } catch (e) {} if (f && !f.length && (GD.tries = (GD.tries || 0) + 1) < 3) throw new Error('noface'); if (f && f.length > 1 && (GD.tries = (GD.tries || 0) + 1) < 3) throw new Error('many'); }
-  GD.tries = 0; return new Promise(r => c.toBlob(r, 'image/jpeg', .75));
+  GD.tries = 0;   // some in-app browsers give no blob: build it from the data URL instead
+  const b = await new Promise(r => { try { c.toBlob(r, 'image/jpeg', .75); } catch (e) { r(null); } });
+  if (b && b.size > 500 && /jpeg/.test(b.type)) return b;
+  const u = c.toDataURL('image/jpeg', .75), bin = atob(u.split(',')[1]), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], { type: 'image/jpeg' });
 }
 const GD_ERR = { dark: 'Ảnh quá tối. Hãy ra chỗ sáng hơn rồi chụp lại.', blank: 'Camera đang bị che. Hãy mở camera rồi chụp lại.', noface: 'Chưa thấy khuôn mặt. Đưa mặt vào khung rồi chụp lại.', many: 'Trong khung có nhiều hơn một người. Chỉ học viên dự thi được ở trong khung.',
   nocam: 'Không mở được camera. Nếu đang mở trong Zalo hoặc Facebook, hãy mở link bằng Safari hoặc Chrome. Máy không có camera thì làm bằng điện thoại.' };
@@ -1224,10 +1230,14 @@ function gdFace(kind, who, part) {   // one photo, looking straight; resolves 'o
         if (!v) return open(); go.disabled = true; err.textContent = '';
         try {
           const blob = await gdShot(v); go.textContent = 'Sending…'; let j = null;
-          for (let k = 0; k < 3 && !(j && j.ok); k++) { try { j = await gdPost(Object.assign({ kind, part: part || '', note: 'straight' }, who), blob); } catch (e) { j = null; } if (over) return; if (j && j.error === 'closed') break; if (!(j && j.ok)) await new Promise(r => setTimeout(r, 1200)); }
+          const o = Object.assign({ kind, part: part || '', note: 'straight' }, who), no = /^(closed|class|invalid|file type|limit)/;
+          for (let k = 0; k < 3 && !(j && j.ok); k++) { try { j = await gdPost(o, blob); } catch (e) { j = null; } if (over) return; if (j && no.test(j.error || '')) break; if (!(j && j.ok)) { go.textContent = 'Sending again…'; await new Promise(r => setTimeout(r, 1500 * (k + 1))); } }
           if (over) return;
           if (j && j.ok) return done('ok');
-          err.textContent = j && j.error === 'closed' ? 'Bài thi đã khoá.' : 'Chưa gửi được ảnh. Kiểm tra mạng rồi chụp lại.';
+          if (!j || !no.test(j.error || '')) {   // the network failed, not the photo: keep it and send it in the background, the student goes on
+            GD.up.push({ o: Object.assign({}, o, { name: o.name || S.name || '', sid: o.sid || S.sid || '', note: 'straight · sent late' }), blob }); setTimeout(gdPump, 3000); return done('ok');
+          }
+          err.textContent = j.error === 'closed' ? 'Bài thi đã khoá.' : /^class/.test(j.error) ? 'Mã lớp chưa có giờ đóng bài. Báo giáo viên kiểm tra Class assignments.' : 'Chưa gửi được ảnh (' + j.error + '). Chụp lại.';
         } catch (e) { if (over) return; err.textContent = gdErr(e); }
         go.textContent = 'Take photo'; go.disabled = false;
       };
@@ -1758,6 +1768,14 @@ if (CONFIG.API_URL && typeof fillAssign === 'function' && typeof collectAssign =
   };
 }
 
+/* Listening closed by a classroom session that had already ended (24/12): give the skill back, on the student's own device. */
+function foListenBack() {
+  if (!GD.url || S.status !== 'running' || S.phase !== 'menu' || !S.liveL || !S.liveL.shared || Date.now() < S.liveL.openAt + skillMinutes('listening') * 60000 || !S.fo || !S.skills.includes('listening') || !foShut('listening')) return;
+  if (takenItems().some(x => x.skill === 'listening' && S.answers[x.id])) return;
+  delete S.fo.used.listening; delete S.fo.pi.listening; delete S.secTime.listening; delete S.secAuto.listening; S.liveL = null;
+  takenParts('listening').forEach(p => { delete S.partTime[p.id]; delete S.partDone[p.id]; }); save(); foMenu(); foSay('Listening is open again.');
+}
+setInterval(foListenBack, 3000);
 /* ---------------- boot ---------------- */
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { stopAudio(); const p = curPart(); if (S.status === 'running' && p && p.kind === 'listening' && document.body.classList.contains('exam')) renderAudio(p); return; } if (document.visibilityState === 'visible') { S.lastTick = Date.now(); if (S.pending && CONFIG.API_URL) send(); if (S.status === 'running' && S.phase === 'run' && document.body.classList.contains('exam')) keepAwake(); } });
 window.addEventListener('pagehide', () => { stopAudio(); if (S.status !== 'running') return; const ta = $('#ta'), p = curPart(); if (ta && p && p.kind === 'writing') S.writing[p.id] = ta.value; save(); });
