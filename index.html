@@ -1303,29 +1303,29 @@ function gdVeil(on, html, hold) {   // hold = ms the cover stays whatever happen
   const h = '<div>' + (html || GD_AWAY) + '</div>'; if (v.innerHTML !== h) v.innerHTML = h;
   if (hold) { gdHoldTo = Date.now() + hold; v.dataset.shot = '1'; } v.classList.add('on');
 }
-function gdShot() {
+function gdSnap() {
   gdKeys = false; gdWipe(); if (Date.now() - gdShotAt < 1500) return; gdShotAt = Date.now(); gdCount('shot');
   gdVeil(true, 'Không được chụp màn hình bài thi.<br><small>Hệ thống ghi nhận thao tác chụp lần ' + GD.ev.shot + ' và báo cho giáo viên. Sau 3 giây, bấm vào đây để làm tiếp.</small>', 3000);
 }
 document.addEventListener('keydown', e => {
   if (!gdOn() || e.repeat) return; const k = (e.key || '').toLowerCase(), c = e.ctrlKey || e.metaKey, mod = ['meta', 'shift', 'control', 'alt', 'os'].includes(k);
-  if (k === 'printscreen') { gdShot(); return; }
+  if (k === 'printscreen') { gdSnap(); return; }
   if (e.metaKey && e.shiftKey) {   // Mac ⌘⇧3 / 4 / 5, Windows Win+Shift+S: the system may keep the last key for itself, so the page is covered as soon as the first two are down
     if (mod) { gdKeys = true; gdVeil(true); return; }
-    if (/^(Digit[3-6]|KeyS)$/.test(e.code || '')) { e.preventDefault(); gdShot(); return; }
+    if (/^(Digit[3-6]|KeyS)$/.test(e.code || '')) { e.preventDefault(); gdSnap(); return; }
     if (gdKeys) { gdKeys = false; gdVeil(false); }   // another shortcut, such as ⌘⇧← to select a line of the essay
   }
-  if (e.ctrlKey && e.shiftKey && k === 's') { e.preventDefault(); e.stopPropagation(); gdShot(); return; }   // capture tool of Edge and Firefox
+  if (e.ctrlKey && e.shiftKey && k === 's') { e.preventDefault(); e.stopPropagation(); gdSnap(); return; }   // capture tool of Edge and Firefox
   if ((c && ['p', 's', 'u'].includes(k)) || k === 'f12' || (c && (e.shiftKey || e.altKey) && ['i', 'j', 'c'].includes(k))) { e.preventDefault(); e.stopPropagation(); gdSay('Phím này bị khoá trong khi làm bài.'); }
 }, true);
 document.addEventListener('keyup', e => {
   if (!gdOn()) { gdKeys = false; return; } const k = (e.key || '').toLowerCase();
-  if (k === 'printscreen') gdShot(); else if (gdKeys && ['meta', 'shift', 'os'].includes(k)) gdShot();   // both keys released and no other key seen: the system took it
+  if (k === 'printscreen') gdSnap(); else if (gdKeys && ['meta', 'shift', 'os'].includes(k)) gdSnap();   // both keys released and no other key seen: the system took it
 }, true);
-document.addEventListener('touchstart', e => { if (gdOn() && e.touches && e.touches.length >= 3) gdShot(); }, { capture: true, passive: true });   // three-finger capture swipe of many Android phones
+document.addEventListener('touchstart', e => { if (gdOn() && e.touches && e.touches.length >= 3) gdSnap(); }, { capture: true, passive: true });   // three-finger capture swipe of many Android phones
 window.addEventListener('beforeprint', () => { if (gdOn()) gdVeil(true); });
 $('#gd-veil').addEventListener('click', () => { gdKeys = false; gdVeil(false); });
-window.addEventListener('blur', () => { if (!gdOn() || GD.busy || REC) return; if (gdKeys) gdShot(); else gdVeil(true); });
+window.addEventListener('blur', () => { if (!gdOn() || GD.busy || REC) return; if (gdKeys) gdSnap(); else gdVeil(true); });
 window.addEventListener('focus', () => setTimeout(() => { const v = $('#gd-veil'); if (v && !v.dataset.shot) gdVeil(false); }, 250));
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { const v = $('#gd-veil'); if (v && !v.dataset.shot) gdVeil(false); return; }
